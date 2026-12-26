@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Pin,
   Star,
@@ -78,6 +79,7 @@ interface SlashCommand {
   label: string;
   description: string;
   snippet: string;
+  selectRange?: [number, number]; // [startOffset, endOffset] relative to snippet start
   icon: React.ReactNode;
 }
 
@@ -86,49 +88,56 @@ const SLASH_COMMANDS: SlashCommand[] = [
     id: 'h1',
     label: 'Título grande',
     description: 'Encabezado principal H1',
-    snippet: '# ',
+    snippet: '# Título',
+    selectRange: [2, 8],
     icon: <span className="font-serif-editorial font-semibold text-sm">H1</span>,
   },
   {
     id: 'h2',
     label: 'Subtítulo de sección',
     description: 'Encabezado con línea divisoria H2',
-    snippet: '## ',
+    snippet: '## Subtítulo',
+    selectRange: [3, 12],
     icon: <span className="font-serif-editorial font-semibold text-sm">H2</span>,
   },
   {
     id: 'task',
     label: 'Lista de tareas',
     description: 'Casilla interactiva completable',
-    snippet: '- [ ] ',
+    snippet: '- [ ] Nueva tarea',
+    selectRange: [6, 17],
     icon: <CheckSquare className="w-4 h-4" />,
   },
   {
     id: 'idea',
     label: 'Caja de Idea',
     description: 'Bloque destacado editorial [!idea]',
-    snippet: '> [!idea] Idea clave\n> ',
+    snippet: '> [!idea] Idea clave\n> Escribe tu idea aquí',
+    selectRange: [23, 43],
     icon: <Lightbulb className="w-4 h-4" />,
   },
   {
     id: 'quote',
     label: 'Cita editorial',
     description: 'Bloque en cursiva Newsreader',
-    snippet: '> ',
+    snippet: '> Cita destacada',
+    selectRange: [2, 16],
     icon: <Quote className="w-4 h-4" />,
   },
   {
     id: 'code',
     label: 'Bloque de código',
     description: 'Bloque monoespaciado copiable',
-    snippet: '```ts\n\n```',
+    snippet: '```ts\n// código\n```',
+    selectRange: [6, 15],
     icon: <Code2 className="w-4 h-4" />,
   },
   {
     id: 'table',
     label: 'Tabla Markdown',
     description: 'Tabla de 2 columnas estructurada',
-    snippet: '| Concepto | Detalle |\n| --- | --- |\n|  |  |\n',
+    snippet: '| Concepto | Detalle |\n| --- | --- |\n| Dato | Descripción |\n',
+    selectRange: [39, 43],
     icon: <Table className="w-4 h-4" />,
   },
   {
@@ -186,14 +195,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
   const [slashIndex, setSlashIndex] = useState(0);
-  const [slashMenuTop, setSlashMenuTop] = useState(36);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; left: number }>({ top: 180, left: 300 });
   const slashRangeRef = useRef<{ start: number; end: number } | null>(null);
   const [wikiOpen, setWikiOpen] = useState(false);
   const [wikiQuery, setWikiQuery] = useState('');
   const [wikiIndex, setWikiIndex] = useState(0);
-  const [wikiMenuTop, setWikiMenuTop] = useState(36);
   const wikiRangeRef = useRef<{ start: number; end: number } | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastSelectTsRef = useRef<number>(0);
 
   // Pomodoro Focus Timer (25 min default)
   const [timerSeconds, setTimerSeconds] = useState(25 * 60);
@@ -228,7 +237,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Close slash/wiki menus when clicking outside
   useEffect(() => {
     if (!slashOpen && !wikiOpen) return;
-    const handleDocMouseDown = (e: MouseEvent) => {
+    const handleDocPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (
         menuContainerRef.current?.contains(target) ||
@@ -239,9 +248,47 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setSlashOpen(false);
       setWikiOpen(false);
     };
-    document.addEventListener('mousedown', handleDocMouseDown);
-    return () => document.removeEventListener('mousedown', handleDocMouseDown);
+    document.addEventListener('pointerdown', handleDocPointerDown);
+    return () => document.removeEventListener('pointerdown', handleDocPointerDown);
   }, [slashOpen, wikiOpen]);
+
+  // Global keyboard navigation when slash/wiki menu is open (works even if focus leaves textarea)
+  useEffect(() => {
+    if (!slashOpen && !wikiOpen) return;
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      // Skip if textarea itself is focused (handled by handleEditorKeyDown to avoid double fire)
+      if (document.activeElement === textareaRef.current) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSlashOpen(false);
+        setWikiOpen(false);
+      } else if (slashOpen && filteredSlash.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSlashIndex((i) => (i + 1) % filteredSlash.length);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSlashIndex((i) => (i - 1 + filteredSlash.length) % filteredSlash.length);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          applySlashCommand(filteredSlash[slashIndex] || filteredSlash[0]);
+        }
+      } else if (wikiOpen && filteredWikiNotes.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setWikiIndex((i) => (i + 1) % filteredWikiNotes.length);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setWikiIndex((i) => (i - 1 + filteredWikiNotes.length) % filteredWikiNotes.length);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          applyWikiLink((filteredWikiNotes[wikiIndex] || filteredWikiNotes[0]).title);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  });
 
   const existingTitles = useMemo(
     () => new Set(allNotes.filter((n) => !n.trashed).map((n) => n.title.trim().toLowerCase())),
@@ -295,15 +342,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     onUpdateNote(note.id, { content: newContent });
   };
 
+  const computeViewportMenuCoords = (beforeCursor: string) => {
+    const ta = textareaRef.current;
+    if (!ta) return { top: 180, left: 300 };
+    const rect = ta.getBoundingClientRect();
+    const lineIndex = beforeCursor.split('\n').length - 1;
+    const rawTop = rect.top + (lineIndex + 1) * 26 + 8;
+    const menuH = 320;
+    const menuW = 288;
+    const top = Math.max(
+      64,
+      Math.min(rawTop, window.innerHeight - menuH - 20)
+    );
+    const left = Math.max(
+      16,
+      Math.min(rect.left, window.innerWidth - menuW - 16)
+    );
+    return { top, left };
+  };
+
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     const pos = e.target.selectionStart ?? val.length;
     updateContent(val);
 
-    // Estimate vertical position below current line (~26px per line)
     const beforeCursor = val.slice(0, pos);
-    const lineIndex = beforeCursor.split('\n').length - 1;
-    const estimatedTop = Math.min(Math.max(32, (lineIndex + 1) * 26 + 8), 360);
 
     // Check for [[ wiki trigger
     const wikiMatch = /\[\[([^\]\n]*)$/.exec(beforeCursor);
@@ -312,7 +375,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         start: pos - wikiMatch[0].length,
         end: pos,
       };
-      setWikiMenuTop(estimatedTop);
+      setMenuCoords(computeViewportMenuCoords(beforeCursor));
       setWikiOpen(true);
       setWikiQuery(wikiMatch[1]);
       setWikiIndex(0);
@@ -331,7 +394,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         start: pos - slashToken.length,
         end: pos,
       };
-      setSlashMenuTop(estimatedTop);
+      setMenuCoords(computeViewportMenuCoords(beforeCursor));
       setSlashOpen(true);
       setSlashQuery(slashToken.slice(1));
       setSlashIndex(0);
@@ -342,6 +405,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   };
 
   const applySlashCommand = (cmd: SlashCommand) => {
+    const now = Date.now();
+    if (now - lastSelectTsRef.current < 120) return;
+    lastSelectTsRef.current = now;
+
     const val = note.content;
     const ta = textareaRef.current;
     const range = slashRangeRef.current;
@@ -384,12 +451,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     requestAnimationFrame(() => {
       if (!ta) return;
       ta.focus();
-      const cursor = before.length + snippet.length;
-      ta.setSelectionRange(cursor, cursor);
+      if (cmd.selectRange) {
+        ta.setSelectionRange(
+          before.length + cmd.selectRange[0],
+          before.length + cmd.selectRange[1]
+        );
+      } else {
+        const cursor = before.length + snippet.length;
+        ta.setSelectionRange(cursor, cursor);
+      }
     });
   };
 
   const applyWikiLink = (targetTitle: string) => {
+    const now = Date.now();
+    if (now - lastSelectTsRef.current < 120) return;
+    lastSelectTsRef.current = now;
+
     const val = note.content;
     const ta = textareaRef.current;
     const range = wikiRangeRef.current;
@@ -987,105 +1065,128 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   style={{ height: Math.max(460, note.content.split('\n').length * 27 + 90) }}
                 />
 
-                {/* Slash Command Floating Palette */}
-                {slashOpen && filteredSlash.length > 0 && (
-                  <div
-                    ref={menuContainerRef}
-                    style={{ top: slashMenuTop }}
-                    className="absolute left-0 w-72 max-h-[320px] overflow-y-auto rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-50 animate-pop-in"
-                  >
-                    <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      <span>Insertar bloque</span>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setSlashOpen(false)}
-                        className="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                        title="Cerrar (Esc)"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                    {filteredSlash.map((cmd, idx) => (
-                      <button
-                        key={cmd.id}
-                        type="button"
-                        onMouseEnter={() => setSlashIndex(idx)}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                        }}
-                        onClick={() => applySlashCommand(cmd)}
-                        className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
-                          idx === slashIndex
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                        }`}
-                      >
-                        <span className="w-7 h-7 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                          {cmd.icon}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-[12.5px] font-semibold leading-tight">
-                            {cmd.label}
-                          </span>
-                          <span className="block text-[11px] text-[var(--text-muted)] truncate">
-                            {cmd.description}
-                          </span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Wiki-Link Floating Autocomplete */}
-                {wikiOpen && (
-                  <div
-                    ref={menuContainerRef}
-                    style={{ top: wikiMenuTop }}
-                    className="absolute left-0 w-72 max-h-[260px] overflow-y-auto rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-50 animate-pop-in"
-                  >
-                    <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      <span>Enlazar nota existente</span>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setWikiOpen(false)}
-                        className="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                        title="Cerrar (Esc)"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                    {filteredWikiNotes.length === 0 ? (
-                      <div className="px-2.5 py-2 text-[12px] text-[var(--text-muted)]">
-                        No hay coincidencias. Cierra con <code className="font-mono-code">]]</code> para crear el vínculo.
-                      </div>
-                    ) : (
-                      filteredWikiNotes.map((target, idx) => (
+                {/* Slash Command Floating Palette (Portal above all stacking contexts) */}
+                {slashOpen &&
+                  filteredSlash.length > 0 &&
+                  createPortal(
+                    <div
+                      ref={menuContainerRef}
+                      style={{ top: menuCoords.top, left: menuCoords.left }}
+                      className="fixed w-72 max-h-[320px] overflow-y-auto rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-[9999] animate-pop-in no-print"
+                    >
+                      <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        <span>Insertar bloque</span>
                         <button
-                          key={target.id}
                           type="button"
-                          onMouseEnter={() => setWikiIndex(idx)}
-                          onMouseDown={(e) => {
+                          onPointerDown={(e) => {
                             e.preventDefault();
+                            e.stopPropagation();
+                            setSlashOpen(false);
                           }}
-                          onClick={() => applyWikiLink(target.title)}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-[12.5px] transition-colors cursor-pointer ${
-                            idx === wikiIndex
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                          className="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          title="Cerrar (Esc)"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {filteredSlash.map((cmd, idx) => (
+                        <button
+                          key={cmd.id}
+                          type="button"
+                          onMouseEnter={() => setSlashIndex(idx)}
+                          onPointerDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            applySlashCommand(cmd);
+                          }}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            applySlashCommand(cmd);
+                          }}
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                            idx === slashIndex
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                               : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                           }`}
                         >
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: ACCENT_META[target.accent].cssVar }}
-                          />
-                          <span className="truncate">{target.title}</span>
+                          <span className="w-7 h-7 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                            {cmd.icon}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[12.5px] font-semibold leading-tight">
+                              {cmd.label}
+                            </span>
+                            <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                              {cmd.description}
+                            </span>
+                          </span>
                         </button>
-                      ))
-                    )}
-                  </div>
-                )}
+                      ))}
+                    </div>,
+                    document.body
+                  )}
+
+                {/* Wiki-Link Floating Autocomplete (Portal above all stacking contexts) */}
+                {wikiOpen &&
+                  createPortal(
+                    <div
+                      ref={menuContainerRef}
+                      style={{ top: menuCoords.top, left: menuCoords.left }}
+                      className="fixed w-72 max-h-[260px] overflow-y-auto rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-[9999] animate-pop-in no-print"
+                    >
+                      <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        <span>Enlazar nota existente</span>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setWikiOpen(false);
+                          }}
+                          className="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          title="Cerrar (Esc)"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {filteredWikiNotes.length === 0 ? (
+                        <div className="px-2.5 py-2 text-[12px] text-[var(--text-muted)]">
+                          No hay coincidencias. Cierra con <code className="font-mono-code">]]</code> para crear el vínculo.
+                        </div>
+                      ) : (
+                        filteredWikiNotes.map((target, idx) => (
+                          <button
+                            key={target.id}
+                            type="button"
+                            onMouseEnter={() => setWikiIndex(idx)}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              applyWikiLink(target.title);
+                            }}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              applyWikiLink(target.title);
+                            }}
+                            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-[12.5px] transition-colors cursor-pointer ${
+                              idx === wikiIndex
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                            }`}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: ACCENT_META[target.accent].cssVar }}
+                            />
+                            <span className="truncate">{target.title}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>,
+                    document.body
+                  )}
               </div>
 
               {/* Split Live Preview Column */}
