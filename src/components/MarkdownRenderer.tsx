@@ -241,6 +241,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   let i = 0;
 
   while (i < lines.length) {
+    const loopStartI = i;
     const line = lines[i];
     const trimmed = line.trim();
 
@@ -279,16 +280,20 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       continue;
     }
 
-    // Headings
-    const headingMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+    // Headings (# .. ###### followed by space or end-of-line; #hashtag stays paragraph)
+    const headingMatch = /^(#{1,6})(?:\s+(.*))?$/.exec(trimmed);
     if (headingMatch) {
-      const level = headingMatch[1].length;
-      const rawText = headingMatch[2];
+      const level = Math.min(headingMatch[1].length, 3);
+      const rawText = (headingMatch[2] || '').trim();
       const id = `${slugifyHeading(rawText.replace(/[*_`]/g, ''))}-${i}`;
       const Tag = level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3';
       blocks.push(
         <Tag key={`h-${i}`} id={id} className="scroll-mt-8">
-          {renderInline(rawText, `h-${i}`)}
+          {rawText ? (
+            renderInline(rawText, `h-${i}`)
+          ) : (
+            <span className="text-[var(--text-muted)] opacity-45 italic">Encabezado…</span>
+          )}
         </Tag>
       );
       i++;
@@ -479,15 +484,17 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       continue;
     }
 
-    // Regular paragraph
+    // Regular paragraph (always consumes at least the current line)
     const start = i;
-    const paraLines: string[] = [];
+    const paraLines: string[] = [lines[i]];
+    i++;
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
-      !lines[i].trim().startsWith('#') &&
+      !/^#{1,6}(?:\s|$)/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('>') &&
       !lines[i].trim().startsWith('```') &&
+      !/^!\[[^\]]*\]\([^)]+\)$/.test(lines[i].trim()) &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i]) &&
       !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim())
@@ -498,6 +505,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     blocks.push(
       <p key={`p-${start}`}>{renderInline(paraLines.join(' '), `p-${start}`)}</p>
     );
+
+    // Absolute invariant guard against any infinite loop
+    if (i === loopStartI) {
+      i++;
+    }
   }
 
   if (blocks.length === 0) {
