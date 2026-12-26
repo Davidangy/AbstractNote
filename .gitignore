@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local personal Markdown Vault (created automatically when running dev server)
+vault/
+
+# Environment & Editor
+.env
+.env.local
+.DS_Store
+Thumbs.db
+*.log
