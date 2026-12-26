@@ -12,6 +12,8 @@ interface VaultNote {
   accent: string;
   coverStyle: string;
   coverSeed: number;
+  icon?: string;
+  locked?: boolean;
   pinned: boolean;
   favorite: boolean;
   trashed: boolean;
@@ -46,6 +48,8 @@ function serializeNoteToMarkdown(note: VaultNote): string {
     accent: note.accent,
     coverStyle: note.coverStyle,
     coverSeed: note.coverSeed,
+    icon: note.icon || '',
+    locked: Boolean(note.locked),
     pinned: note.pinned,
     favorite: note.favorite,
     trashed: note.trashed,
@@ -95,6 +99,8 @@ function parseMarkdownToNote(raw: string): VaultNote | null {
     accent: typeof meta.accent === 'string' ? meta.accent : 'terracotta',
     coverStyle: typeof meta.coverStyle === 'string' ? meta.coverStyle : 'bauhaus',
     coverSeed: typeof meta.coverSeed === 'number' ? meta.coverSeed : 42,
+    icon: typeof meta.icon === 'string' && meta.icon ? meta.icon : undefined,
+    locked: Boolean(meta.locked),
     pinned: Boolean(meta.pinned),
     favorite: Boolean(meta.favorite),
     trashed: Boolean(meta.trashed),

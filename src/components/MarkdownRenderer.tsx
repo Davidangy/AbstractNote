@@ -11,6 +11,7 @@ import {
   Plus,
   Maximize2,
   X,
+  ChevronRight,
 } from 'lucide-react';
 import { slugifyHeading } from '../utils/markdown';
 
@@ -148,6 +149,37 @@ function ImageFigure({ alt, src }: { alt: string; src: string }) {
   );
 }
 
+function CollapsibleToggle({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <div className="my-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full px-3.5 py-2.5 flex items-center gap-2 text-left text-[14.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+      >
+        <ChevronRight
+          className={`w-4 h-4 text-[var(--accent)] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-90' : ''
+          }`}
+        />
+        <span>{title}</span>
+      </button>
+      {open && (
+        <div className="px-4 pb-3.5 pt-1 border-t border-[var(--border-subtle)]/70 text-[15px] text-[var(--text-secondary)] space-y-1.5">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
   existingTitles,
@@ -156,9 +188,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
 }) => {
   const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
     const tokens: React.ReactNode[] = [];
-    // Regex for wikilinks, inline code, bold, italic, strike, markdown links
+    // Regex for wikilinks, inline code, highlight ==text==, bold, italic, strike, markdown links
     const pattern =
-      /(\[\[[^\]|]+(?:\|[^\]]+)?\]\]|`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+      /(\[\[[^\]|]+(?:\|[^\]]+)?\]\]|`[^`]+`|==[^=]+==|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     let part = 0;
@@ -198,6 +230,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
             {token.slice(1, -1)}
           </code>
         );
+      } else if (token.startsWith('==')) {
+        tokens.push(<mark key={key}>{renderInline(token.slice(2, -2), key)}</mark>);
       } else if (token.startsWith('**')) {
         tokens.push(<strong key={key}>{renderInline(token.slice(2, -2), key)}</strong>);
       } else if (token.startsWith('~~')) {
@@ -247,6 +281,37 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
 
     if (!trimmed) {
       i++;
+      continue;
+    }
+
+    // Collapsible Toggle Block: ::: Title ... :::
+    if (trimmed.startsWith(':::') && trimmed.length > 3) {
+      const start = i;
+      const toggleTitle = trimmed.slice(3).trim() || 'Desplegable';
+      const innerLines: string[] = [];
+      i++;
+      while (i < lines.length && lines[i].trim() !== ':::') {
+        innerLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length && lines[i].trim() === ':::') {
+        i++; // consume closing :::
+      }
+      blocks.push(
+        <CollapsibleToggle key={`tog-${start}`} title={toggleTitle}>
+          {innerLines.filter((l) => l.trim() !== '').length === 0 ? (
+            <p className="!my-0 text-[var(--text-muted)] italic">Contenido oculto…</p>
+          ) : (
+            innerLines
+              .filter((l) => l.trim() !== '')
+              .map((il, idx) => (
+                <p key={idx} className="!my-0.5">
+                  {renderInline(il, `tog-${start}-${idx}`)}
+                </p>
+              ))
+          )}
+        </CollapsibleToggle>
+      );
       continue;
     }
 
@@ -494,6 +559,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       !/^#{1,6}(?:\s|$)/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('>') &&
       !lines[i].trim().startsWith('```') &&
+      !lines[i].trim().startsWith(':::') &&
       !/^!\[[^\]]*\]\([^)]+\)$/.test(lines[i].trim()) &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i]) &&

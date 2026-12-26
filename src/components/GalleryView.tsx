@@ -186,8 +186,11 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                       </span>
                     </div>
 
-                    <h3 className="font-serif-editorial text-[19px] font-medium leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors mb-1.5 line-clamp-2">
-                      {note.title || 'Sin título'}
+                    <h3 className="font-serif-editorial text-[19px] font-medium leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors mb-1.5 flex items-start gap-1.5">
+                      {note.icon && (
+                        <span className="text-[17px] leading-snug shrink-0">{note.icon}</span>
+                      )}
+                      <span className="line-clamp-2">{note.title || 'Sin título'}</span>
                     </h3>
 
                     <div className="flex-1 mb-4">

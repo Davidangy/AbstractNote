@@ -18,6 +18,7 @@ import {
   NoteTemplate,
   SmartFilter,
   ThemeId,
+  TypographyPrefs,
   ViewMode,
 } from './types/note';
 import { SEED_NOTEBOOKS, SEED_NOTES } from './data/seedNotes';
@@ -25,6 +26,7 @@ import { BUILTIN_TEMPLATES } from './data/templates';
 import { Sidebar } from './components/Sidebar';
 import { NoteList, SortOrder } from './components/NoteList';
 import { NoteEditor } from './components/NoteEditor';
+import { DocumentTabs } from './components/DocumentTabs';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
 import { GalleryView } from './components/GalleryView';
 import { GraphView } from './components/GraphView';
@@ -46,6 +48,7 @@ const STORAGE_KEYS = {
   snapshots: 'abstractnote.v1.snapshots',
   theme: 'abstractnote.v1.theme',
   editorMode: 'abstractnote.v1.editorMode',
+  typography: 'abstractnote.v1.typography',
   noteListOpen: 'abstractnote.v1.noteListOpen',
 };
 
@@ -93,6 +96,13 @@ export const App: React.FC = () => {
   const [editorMode, setEditorMode] = useState<EditorMode>(() =>
     loadStorage<EditorMode>(STORAGE_KEYS.editorMode, 'split')
   );
+  const [typography, setTypography] = useState<TypographyPrefs>(() =>
+    loadStorage<TypographyPrefs>(STORAGE_KEYS.typography, {
+      font: 'sans',
+      size: 'md',
+      measure: 'standard',
+    })
+  );
 
   const [viewMode, setViewMode] = useState<ViewMode>('studio');
   const [activeSmartFilter, setActiveSmartFilter] = useState<SmartFilter | null>('all');
@@ -104,6 +114,10 @@ export const App: React.FC = () => {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(
     () => notes.find((n) => !n.trashed)?.id || null
   );
+  const [openTabIds, setOpenTabIds] = useState<string[]>(() => {
+    const first = notes.find((n) => !n.trashed)?.id;
+    return first ? [first] : [];
+  });
   const [sidebarOpen, setSidebarOpen] = useState(
     () => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true)
   );
@@ -204,6 +218,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.editorMode, JSON.stringify(editorMode));
   }, [editorMode]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.typography, JSON.stringify(typography));
+  }, [typography]);
+
+  // Keep selected note in open tabs
+  useEffect(() => {
+    if (!selectedNoteId) return;
+    setOpenTabIds((prev) =>
+      prev.includes(selectedNoteId) ? prev : [...prev, selectedNoteId].slice(-8)
+    );
+  }, [selectedNoteId]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.noteListOpen, JSON.stringify(noteListOpen));
@@ -569,6 +595,38 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const handleDuplicateNote = useCallback(
+    (id: string) => {
+      const src = notes.find((n) => n.id === id);
+      if (!src) return;
+      createNote({
+        title: src.title ? `${src.title} (copia)` : 'Copia sin título',
+        subtitle: src.subtitle,
+        content: src.content,
+        notebookId: src.notebookId,
+        tags: [...src.tags],
+        accent: src.accent,
+        coverStyle: src.coverStyle,
+        icon: src.icon,
+      });
+      showToast('Nota duplicada');
+    },
+    [createNote, notes, showToast]
+  );
+
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      setOpenTabIds((prev) => {
+        const next = prev.filter((id) => id !== tabId);
+        if (selectedNoteId === tabId) {
+          setSelectedNoteId(next[next.length - 1] || null);
+        }
+        return next;
+      });
+    },
+    [selectedNoteId]
+  );
+
   const handleTrashNote = useCallback(
     (id: string) => {
       setNotes((prev) =>
@@ -869,32 +927,49 @@ export const App: React.FC = () => {
               />
             )}
 
-            <NoteEditor
-              note={selectedNote}
-              allNotes={notes}
-              notebooks={notebooks}
-              theme={theme}
-              editorMode={editorMode}
-              focusMode={focusMode}
-              inspectorOpen={inspectorOpen}
-              vaultActive={vaultActive}
-              vaultSyncing={vaultSyncing}
-              onChangeEditorMode={setEditorMode}
-              onToggleFocusMode={() => setFocusMode((v) => !v)}
-              onToggleInspector={() => {
-                setInspectorTab('details');
-                setInspectorOpen((v) => !v);
-              }}
-              onOpenHistory={() => {
-                setInspectorTab('history');
-                setInspectorOpen(true);
-              }}
-              onOpenSketch={() => setSketchOpen(true)}
-              onUpdateNote={handleUpdateNote}
-              onTrashNote={handleTrashNote}
-              onWikiLinkClick={handleWikiLinkClick}
-              onCreateNote={() => createNote()}
-            />
+            <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+              {!focusMode && (
+                <DocumentTabs
+                  openTabIds={openTabIds}
+                  notes={notes}
+                  activeNoteId={selectedNoteId}
+                  onSelectTab={(id) => setSelectedNoteId(id)}
+                  onCloseTab={handleCloseTab}
+                  onNewTab={() => createNote()}
+                />
+              )}
+
+              <NoteEditor
+                note={selectedNote}
+                allNotes={notes}
+                notebooks={notebooks}
+                theme={theme}
+                editorMode={editorMode}
+                typography={typography}
+                focusMode={focusMode}
+                inspectorOpen={inspectorOpen}
+                vaultActive={vaultActive}
+                vaultSyncing={vaultSyncing}
+                onChangeEditorMode={setEditorMode}
+                onChangeTypography={setTypography}
+                onToggleFocusMode={() => setFocusMode((v) => !v)}
+                onToggleInspector={() => {
+                  setInspectorTab('details');
+                  setInspectorOpen((v) => !v);
+                }}
+                onOpenHistory={() => {
+                  setInspectorTab('history');
+                  setInspectorOpen(true);
+                }}
+                onOpenSketch={() => setSketchOpen(true)}
+                onUpdateNote={handleUpdateNote}
+                onDuplicateNote={handleDuplicateNote}
+                onTrashNote={handleTrashNote}
+                onWikiLinkClick={handleWikiLinkClick}
+                onCreateNote={() => createNote()}
+                onNotify={showToast}
+              />
+            </div>
 
             {!focusMode && inspectorOpen && (
               <InspectorPanel

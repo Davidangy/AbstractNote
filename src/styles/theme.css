@@ -170,9 +170,38 @@ body,
 
 /* Editorial Markdown Prose Styling */
 .editorial-prose {
-  font-size: 16.5px;
+  font-size: var(--editor-font-size, 16.5px);
+  font-family: var(--editor-font-family, "Plus Jakarta Sans", -apple-system, sans-serif);
   line-height: 1.78;
   color: var(--text-primary);
+}
+
+.editorial-prose mark {
+  background: linear-gradient(
+    to bottom,
+    transparent 32%,
+    color-mix(in srgb, var(--ink-ochre) 34%, transparent) 32%,
+    color-mix(in srgb, var(--ink-ochre) 34%, transparent) 92%,
+    transparent 92%
+  );
+  color: var(--text-primary);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+/* Subtle architectural top sheen for elevated surfaces */
+.surface-glass {
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+/* Smooth tab strip scrollbar hiding */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .editorial-prose h1 {

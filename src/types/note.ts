@@ -12,6 +12,16 @@ export interface Notebook {
   createdAt: number;
 }
 
+export type FontFamilyPref = 'sans' | 'serif' | 'mono';
+export type FontSizePref = 'sm' | 'md' | 'lg';
+export type MeasurePref = 'narrow' | 'standard' | 'wide';
+
+export interface TypographyPrefs {
+  font: FontFamilyPref;
+  size: FontSizePref;
+  measure: MeasurePref;
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -22,6 +32,8 @@ export interface Note {
   accent: AccentInk;
   coverStyle: CoverStyle;
   coverSeed: number;
+  icon?: string;
+  locked?: boolean;
   pinned: boolean;
   favorite: boolean;
   trashed: boolean;

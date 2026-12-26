@@ -219,11 +219,14 @@ export const NoteList: React.FC<NoteListProps> = ({
 
                 {/* Title */}
                 <h3
-                  className={`font-serif-editorial text-[16px] leading-snug mb-1 line-clamp-2 ${
+                  className={`font-serif-editorial text-[16px] leading-snug mb-1 line-clamp-2 flex items-start gap-1.5 ${
                     isSelected ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-primary)]'
                   }`}
                 >
-                  {note.title || 'Sin título'}
+                  {note.icon && (
+                    <span className="text-[14px] leading-snug shrink-0">{note.icon}</span>
+                  )}
+                  <span className="line-clamp-2">{note.title || 'Sin título'}</span>
                 </h3>
 
                 {/* Excerpt */}
