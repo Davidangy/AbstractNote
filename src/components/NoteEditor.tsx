@@ -186,9 +186,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
   const [slashIndex, setSlashIndex] = useState(0);
+  const [slashMenuTop, setSlashMenuTop] = useState(36);
+  const slashRangeRef = useRef<{ start: number; end: number } | null>(null);
   const [wikiOpen, setWikiOpen] = useState(false);
   const [wikiQuery, setWikiQuery] = useState('');
   const [wikiIndex, setWikiIndex] = useState(0);
+  const [wikiMenuTop, setWikiMenuTop] = useState(36);
+  const wikiRangeRef = useRef<{ start: number; end: number } | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Pomodoro Focus Timer (25 min default)
   const [timerSeconds, setTimerSeconds] = useState(25 * 60);
@@ -216,7 +221,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setShowStyleMenu(false);
     setAddingTag(false);
     setTagDraft('');
+    slashRangeRef.current = null;
+    wikiRangeRef.current = null;
   }, [note?.id]);
+
+  // Close slash/wiki menus when clicking outside
+  useEffect(() => {
+    if (!slashOpen && !wikiOpen) return;
+    const handleDocMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        menuContainerRef.current?.contains(target) ||
+        textareaRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setSlashOpen(false);
+      setWikiOpen(false);
+    };
+    document.addEventListener('mousedown', handleDocMouseDown);
+    return () => document.removeEventListener('mousedown', handleDocMouseDown);
+  }, [slashOpen, wikiOpen]);
 
   const existingTitles = useMemo(
     () => new Set(allNotes.filter((n) => !n.trashed).map((n) => n.title.trim().toLowerCase())),
@@ -272,13 +297,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
-    const pos = e.target.selectionStart;
+    const pos = e.target.selectionStart ?? val.length;
     updateContent(val);
 
-    // Check for [[ wiki trigger
+    // Estimate vertical position below current line (~26px per line)
     const beforeCursor = val.slice(0, pos);
+    const lineIndex = beforeCursor.split('\n').length - 1;
+    const estimatedTop = Math.min(Math.max(32, (lineIndex + 1) * 26 + 8), 360);
+
+    // Check for [[ wiki trigger
     const wikiMatch = /\[\[([^\]\n]*)$/.exec(beforeCursor);
     if (wikiMatch) {
+      wikiRangeRef.current = {
+        start: pos - wikiMatch[0].length,
+        end: pos,
+      };
+      setWikiMenuTop(estimatedTop);
       setWikiOpen(true);
       setWikiQuery(wikiMatch[1]);
       setWikiIndex(0);
@@ -286,32 +320,49 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     } else {
       setWikiOpen(false);
+      wikiRangeRef.current = null;
     }
 
     // Check for / slash command trigger at line start or after space
-    const slashMatch = /(?:^|\n|\s)\/([a-zA-Záéíóúñ0-9]*)$/.exec(beforeCursor);
+    const slashMatch = /(^|\n|\s)(\/[a-zA-Záéíóúñ0-9]*)$/.exec(beforeCursor);
     if (slashMatch) {
+      const slashToken = slashMatch[2]; // includes leading '/'
+      slashRangeRef.current = {
+        start: pos - slashToken.length,
+        end: pos,
+      };
+      setSlashMenuTop(estimatedTop);
       setSlashOpen(true);
-      setSlashQuery(slashMatch[1]);
+      setSlashQuery(slashToken.slice(1));
       setSlashIndex(0);
     } else {
       setSlashOpen(false);
+      slashRangeRef.current = null;
     }
   };
 
   const applySlashCommand = (cmd: SlashCommand) => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    const pos = ta.selectionStart;
     const val = note.content;
-    const before = val.slice(0, pos);
-    const after = val.slice(pos);
-    const replacedBefore = before.replace(/\/[a-zA-Záéíóúñ0-9]*$/, '');
+    const ta = textareaRef.current;
+    const range = slashRangeRef.current;
+
+    let before: string;
+    let after: string;
+
+    if (range && range.start >= 0 && range.end <= val.length) {
+      before = val.slice(0, range.start);
+      after = val.slice(range.end);
+    } else {
+      const pos = ta ? ta.selectionStart : val.length;
+      before = val.slice(0, pos).replace(/\/[a-zA-Záéíóúñ0-9]*$/, '');
+      after = val.slice(pos);
+    }
 
     let snippet = cmd.snippet;
     if (snippet === '__SKETCH__') {
-      updateContent(replacedBefore + after);
+      updateContent(before + after);
       setSlashOpen(false);
+      slashRangeRef.current = null;
       onOpenSketch();
       return;
     }
@@ -325,32 +376,46 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }).format(new Date());
     }
 
-    const nextContent = replacedBefore + snippet + after;
+    const nextContent = before + snippet + after;
     updateContent(nextContent);
     setSlashOpen(false);
+    slashRangeRef.current = null;
 
     requestAnimationFrame(() => {
+      if (!ta) return;
       ta.focus();
-      const cursor = replacedBefore.length + snippet.length;
+      const cursor = before.length + snippet.length;
       ta.setSelectionRange(cursor, cursor);
     });
   };
 
   const applyWikiLink = (targetTitle: string) => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    const pos = ta.selectionStart;
     const val = note.content;
-    const before = val.slice(0, pos);
-    const after = val.slice(pos);
-    const replacedBefore = before.replace(/\[\[[^\]\n]*$/, `[[${targetTitle}]]`);
-    const nextContent = replacedBefore + after;
+    const ta = textareaRef.current;
+    const range = wikiRangeRef.current;
+
+    let before: string;
+    let after: string;
+
+    if (range && range.start >= 0 && range.end <= val.length) {
+      before = val.slice(0, range.start);
+      after = val.slice(range.end);
+    } else {
+      const pos = ta ? ta.selectionStart : val.length;
+      before = val.slice(0, pos).replace(/\[\[[^\]\n]*$/, '');
+      after = val.slice(pos);
+    }
+
+    const inserted = `[[${targetTitle}]]`;
+    const nextContent = before + inserted + after;
     updateContent(nextContent);
     setWikiOpen(false);
+    wikiRangeRef.current = null;
 
     requestAnimationFrame(() => {
+      if (!ta) return;
       ta.focus();
-      const cursor = replacedBefore.length;
+      const cursor = before.length + inserted.length;
       ta.setSelectionRange(cursor, cursor);
     });
   };
@@ -924,18 +989,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
                 {/* Slash Command Floating Palette */}
                 {slashOpen && filteredSlash.length > 0 && (
-                  <div className="sticky bottom-6 left-0 mt-2 w-72 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-40 animate-pop-in">
-                    <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      Insertar bloque (Enter)
+                  <div
+                    ref={menuContainerRef}
+                    style={{ top: slashMenuTop }}
+                    className="absolute left-0 w-72 max-h-[320px] overflow-y-auto rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-50 animate-pop-in"
+                  >
+                    <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      <span>Insertar bloque</span>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setSlashOpen(false)}
+                        className="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="Cerrar (Esc)"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
                     </div>
                     {filteredSlash.map((cmd, idx) => (
                       <button
                         key={cmd.id}
                         type="button"
+                        onMouseEnter={() => setSlashIndex(idx)}
                         onMouseDown={(e) => {
                           e.preventDefault();
-                          applySlashCommand(cmd);
                         }}
+                        onClick={() => applySlashCommand(cmd)}
                         className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
                           idx === slashIndex
                             ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
@@ -960,9 +1039,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
                 {/* Wiki-Link Floating Autocomplete */}
                 {wikiOpen && (
-                  <div className="sticky bottom-6 left-0 mt-2 w-72 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-40 animate-pop-in">
-                    <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      Enlazar nota existente
+                  <div
+                    ref={menuContainerRef}
+                    style={{ top: wikiMenuTop }}
+                    className="absolute left-0 w-72 max-h-[260px] overflow-y-auto rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-[var(--shadow-float)] p-1.5 z-50 animate-pop-in"
+                  >
+                    <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      <span>Enlazar nota existente</span>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setWikiOpen(false)}
+                        className="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="Cerrar (Esc)"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
                     </div>
                     {filteredWikiNotes.length === 0 ? (
                       <div className="px-2.5 py-2 text-[12px] text-[var(--text-muted)]">
@@ -973,10 +1065,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         <button
                           key={target.id}
                           type="button"
+                          onMouseEnter={() => setWikiIndex(idx)}
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            applyWikiLink(target.title);
                           }}
+                          onClick={() => applyWikiLink(target.title)}
                           className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-[12.5px] transition-colors cursor-pointer ${
                             idx === wikiIndex
                               ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'

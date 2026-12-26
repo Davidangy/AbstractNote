@@ -392,35 +392,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </div>
 
-        <div className="flex items-center justify-between px-1 text-[11.5px] text-[var(--text-muted)]">
-          <button
-            type="button"
-            onClick={onExportWorkspace}
-            className="flex items-center gap-1.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            title="Exportar respaldo JSON de todas tus notas"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Respaldar</span>
-          </button>
-          <label
-            className="flex items-center gap-1.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            title="Importar respaldo JSON"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Importar</span>
-            <input
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onImportWorkspace(file);
-                e.target.value = '';
-              }}
-            />
-          </label>
+        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[var(--text-muted)]">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onExportWorkspace}
+              className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              title="Exportar respaldo JSON de todas tus notas"
+            >
+              <Download className="w-3 h-3" />
+              <span>Respaldar</span>
+            </button>
+            <label
+              className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              title="Importar respaldo JSON"
+            >
+              <Upload className="w-3 h-3" />
+              <span>Importar</span>
+              <input
+                type="file"
+                accept="application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onImportWorkspace(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
           <span
-            className="flex items-center gap-1"
+            className="flex items-center gap-1 shrink-0"
             title={
               vaultActive
                 ? 'Sincronizado en archivos .md reales dentro de /vault'
@@ -430,7 +432,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {vaultActive ? (
               <>
                 <HardDrive className="w-3 h-3 text-[var(--ink-sage)]" />
-                <span className="font-mono-code text-[10px] text-[var(--ink-sage)]">Vault .md</span>
+                <span className="font-mono-code text-[10px] text-[var(--ink-sage)]">.md</span>
               </>
             ) : (
               <>
