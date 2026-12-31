@@ -41,6 +41,11 @@ import {
   syncVault,
 } from './services/vaultApi';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 const STORAGE_KEYS = {
   notes: 'abstractnote.v1.notes',
   notebooks: 'abstractnote.v1.notebooks',
@@ -139,6 +144,28 @@ export const App: React.FC = () => {
   const [vaultActive, setVaultActive] = useState(false);
   const [vaultSyncing, setVaultSyncing] = useState(false);
   const vaultReadyRef = useRef(false);
+
+  // PWA Install Prompt state
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallPwa = useCallback(async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+      setToast('AbstractNote instalada en tu dispositivo');
+    }
+  }, [installPrompt]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -878,6 +905,8 @@ export const App: React.FC = () => {
             activeTag={activeTag}
             theme={theme}
             vaultActive={vaultActive}
+            canInstallPwa={Boolean(installPrompt)}
+            onInstallPwa={handleInstallPwa}
             onSelectSmartFilter={(f) => {
               setActiveSmartFilter(f);
               setActiveNotebookId(null);

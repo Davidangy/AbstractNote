@@ -1,0 +1,30 @@
+{
+  "name": "AbstractNote — Estudio Editorial",
+  "short_name": "AbstractNote",
+  "description": "Estudio editorial de notas con portadas abstractas generativas, grafo de constelación, bocetos y modo offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F1ECE3",
+  "theme_color": "#C84B31",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

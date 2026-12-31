@@ -15,6 +15,7 @@ import {
   X,
   LayoutTemplate,
   HardDrive,
+  MonitorDown,
 } from 'lucide-react';
 import {
   ACCENT_META,
@@ -40,6 +41,8 @@ interface SidebarProps {
   activeTag: string | null;
   theme: ThemeId;
   vaultActive: boolean;
+  canInstallPwa?: boolean;
+  onInstallPwa?: () => void;
   onSelectSmartFilter: (filter: SmartFilter) => void;
   onSelectNotebook: (notebookId: string) => void;
   onSelectTag: (tag: string) => void;
@@ -64,6 +67,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTag,
   theme,
   vaultActive,
+  canInstallPwa,
+  onInstallPwa,
   onSelectSmartFilter,
   onSelectNotebook,
   onSelectTag,
@@ -358,6 +363,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Studio Theme & Backup Footer */}
       <div className="p-3 border-t border-[var(--border-subtle)] space-y-2.5 bg-[var(--bg-sidebar)]">
+        {canInstallPwa && onInstallPwa && (
+          <button
+            type="button"
+            onClick={onInstallPwa}
+            className="w-full h-8 px-2.5 rounded-lg bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-ink)] border border-[var(--accent)]/30 text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+          >
+            <MonitorDown className="w-3.5 h-3.5" />
+            <span>Instalar app de escritorio</span>
+          </button>
+        )}
         <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--bg-app)]/70 border border-[var(--border-subtle)]">
           {(
             [

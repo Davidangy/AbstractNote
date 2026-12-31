@@ -8,6 +8,7 @@ export interface VaultPayload {
 }
 
 export async function checkVaultStatus(): Promise<{ active: boolean; vaultPath?: string }> {
+  if (!import.meta.env.DEV) return { active: false };
   try {
     const res = await fetch('/api/vault/status');
     if (!res.ok) return { active: false };
@@ -43,6 +44,7 @@ export async function syncVault(payload: VaultPayload): Promise<boolean> {
 }
 
 export async function saveVaultAsset(dataUrl: string, prefix = 'boceto'): Promise<string> {
+  if (!import.meta.env.DEV) return dataUrl;
   try {
     const res = await fetch('/api/vault/asset', {
       method: 'POST',
